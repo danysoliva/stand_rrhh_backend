@@ -21,7 +21,7 @@ namespace RRHH_WEB_API._Entidades
         public int PayRollTypeId { get; set; }
         public decimal? TotalInTransference { get; set; }
         public decimal Rate { get; set; }
-        public int CurrencId { get; set; }
+        public int CurrencyId { get; set; }
         public string PayslipNumber { get; set; }
         public string Observation { get; set; }
 

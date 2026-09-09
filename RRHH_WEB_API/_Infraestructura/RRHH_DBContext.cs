@@ -37,6 +37,8 @@ namespace RRHH_WEB_API._Infraestructura
        
         public DbSet<UserRefreshToken> UserRefreshTokens { get; set; }
         public DbSet<DeductionForConstancia> DeduccionForConstancia { get; set; }
+        public DbSet<DetalleDecimoTercerMesDto> DecimoTercerMes { get; set; }
+        public DbSet<DetalleHorasExtras> DetallesHorasExtras { get; set; }
 
         public class Deducciones
         {
@@ -79,6 +81,28 @@ namespace RRHH_WEB_API._Infraestructura
         }
 
 
+        public class DetalleDecimoTercerMesDto
+        {
+            //[Key]
+            [NotMapped]
+            public int Linea { get; set; }
+            public string Concepto { get; set; }
+            public decimal Cantidad { get; set; }
+            public decimal Monto { get; set; }
+            public string Code { get; set; }
+       
+        }
+
+        public class DetalleHorasExtras
+        {
+            [NotMapped]
+            public int Orden { get; set; }
+            public string Code { get; set; }           
+            public string Detalle { get; set; }
+            public decimal CantidadHoras { get; set; }
+            public decimal TotalLinea { get; set; }
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             new EmployeeMap(modelBuilder.Entity<Employee>());
@@ -109,6 +133,9 @@ namespace RRHH_WEB_API._Infraestructura
             .HasNoKey();
 
             modelBuilder.Entity<DeductionForConstancia>().HasNoKey();
+
+            modelBuilder.Entity<DetalleDecimoTercerMesDto>().HasNoKey();
+            modelBuilder.Entity<DetalleHorasExtras>().HasNoKey();
         }
     }
 }

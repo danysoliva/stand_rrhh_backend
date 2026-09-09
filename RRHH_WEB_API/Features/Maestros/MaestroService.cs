@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.SqlClient;
+using Dapper;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RRHH_WEB_API._Common;
 using RRHH_WEB_API._Entidades;
@@ -7,6 +8,7 @@ using RRHH_WEB_API.Features.Email;
 using RRHH_WEB_API.Features.Maestros.Dtos;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -132,6 +134,7 @@ namespace RRHH_WEB_API.Features.Maestros
                     MobilePhone = x.MobilePhone ?? "No encontrado",
                     WorkEmail = x.WorkEmail ?? "No encontrado",
                     JobName = x.Job.Name ?? "No encontrado",
+                    BarCode = x.BarCode,
                     //Gender = (x.Gender == null) ? "No encontrado" : (x.Gender == "male") ? "Masculino" : "Femenino",//Antiguo
                     Gender = x.Gender == null ? "No encontrado" : x.Gender,//Codigo Nuevo
                     Birthday = (x.BirthDay == null) ? "No encontrado" : x.BirthDay.Value.ToString("dd 'de' MMMM 'del' yyyy", new CultureInfo("es-ES")),
@@ -192,6 +195,7 @@ namespace RRHH_WEB_API.Features.Maestros
 
                 var empleado = _employeeInstance.FirstOrDefault(e => e.Id == employeeId);
 
+                string[] excluirCodigos = { "TPHE", "BASE_EX" };
 
                 if (payRollType==3) //Horas Extras
                 {
@@ -209,18 +213,20 @@ namespace RRHH_WEB_API.Features.Maestros
                                 EmployeeJournal = p.Payslip.Employee.Journal.Descripcion,
                                 BarCode = p.Payslip.Employee.BarCode,
                                 FechaPago = p.DateStart.ToString("dd/MM/yyyy") + " al " + p.DateEnd.ToString("dd/MM/yyyy"),
-                                Moneda = p.CurrencId == 2 ? "USD" : "L",
+                                Moneda = p.CurrencyId == 2 ? "$" : "L",
                                 DateStart = p.DateStart,
                                 DateEnd = p.DateEnd,
                                 Detalles = ObtenerDetalleHoras(employeeId, paysliprunid),
                             }).FirstOrDefault();
 
-                    voucherPorHorasExtras.TotalHorasExtras = voucherPorHorasExtras.Detalles.Where(p => p.Code == "TPHE").Sum(t=> t.TotalLinea);
 
-                    voucherPorHorasExtras.TotalCantidadHoras = voucherPorHorasExtras.Detalles.Where(x=> x.Code != "TPHE"). Sum(p => p.CantidadHoras);
 
-                    voucherPorHorasExtras.Detalles = voucherPorHorasExtras.Detalles.Where(p => p.Code != "TPHE").ToList();
+                    voucherPorHorasExtras.TotalHorasExtras = voucherPorHorasExtras.Detalles.Where(p => !excluirCodigos.Contains(p.Code)).Sum(t => t.Valor);
+
+                    voucherPorHorasExtras.TotalCantidadHoras = voucherPorHorasExtras.Detalles.Where(x => !excluirCodigos.Contains(x.Code)).Sum(p => p.CantidadHoras);
+
                 }
+
                 else
                 {
 
@@ -247,7 +253,7 @@ namespace RRHH_WEB_API.Features.Maestros
                             BarCode = x.Employee.BarCode,
                             DateStart = x.PayslipRun.DateStart,
                             DateEnd = x.PayslipRun.DateEnd,
-                            Moneda = x.PayslipRun.CurrencId == 2 ? "USD" : "L"
+                            Moneda = x.PayslipRun.CurrencyId == 2 ? "$" : "L"
                         }).ToList();
 
 
@@ -306,11 +312,13 @@ namespace RRHH_WEB_API.Features.Maestros
                 };
 
 
-                    List<string> ExclusionescodeDeducciones = new List<string> { "DVAC", "DFT", "DLB", "BASE", "PVAC", "BON", "TEGRESO", "NET" };
+                    //List<string> ExclusionescodeDeducciones = new List<string> { "DVAC", "DFT", "DLB", "BASE", "PVAC", "BON", "TEGRESO", "NET" };
+                    List<string> ExclusionescodeDeducciones = new List<string> {  "NET", "TEGRESO" };
 
-                    List<string> codeBeneficios = new List<string> { "DVAC", "DFT", "DLB","PVAC", "BON", "BASIC" };
+                    //List<string> codeBeneficios = new List<string> { "DVAC", "DFT", "DLB","PVAC", "BON", "BASIC" };
+                    List<string> ExclusioncodeBeneficios = new List<string> { "GROSS" };
 
-                  
+
                     string sql = $"EXEC dbo.uspGetBenefitsFromVoucherV3  { employeeId}, { paysliprunid}";
 
                     var beneficios = rrhh_Web_DBContext.BeneficioVoucher
@@ -321,7 +329,7 @@ namespace RRHH_WEB_API.Features.Maestros
                         Monto = x.Monto,
                         Code = x.Code,
                         CurrencyName=x.CurrencyName
-                    }).ToList();
+                    }).Where(d => !ExclusioncodeBeneficios.Contains(d.Code)).ToList();
 
 
 
@@ -334,7 +342,7 @@ namespace RRHH_WEB_API.Features.Maestros
                         Name = x.Name,
                         Monto = x.Monto,
                         Code = x.Code
-                    }).ToList();
+                    }).Where(d=> !ExclusionescodeDeducciones.Contains(d.Code)).ToList();
 
 
 
@@ -360,6 +368,63 @@ namespace RRHH_WEB_API.Features.Maestros
             }
         }
 
+
+        public Response<VoucherDecimoTercerMesResponseDto> GetVoucherDecimoTercerMes(VoucherDecimoTercerMesRequestDto requestVoucherDecimoTercerMes)
+        {
+
+            //var payRollType = _payslipRunInstance.AsQueryable().AsNoTracking().FirstOrDefault(p => p.Id == paysliprunid).PayRollTypeId;
+
+            var empleado = _employeeInstance.FirstOrDefault(e => e.Id == requestVoucherDecimoTercerMes.EmployeeId);
+
+            if ((requestVoucherDecimoTercerMes.PayrollTypeId != 4 && requestVoucherDecimoTercerMes.PayrollTypeId != 5 && requestVoucherDecimoTercerMes.PayrollTypeId != 6))
+            {
+                return Response<VoucherDecimoTercerMesResponseDto>.Validation("No se pudo generar el voucher");
+            }
+             
+                var voucherDecimoTercerMes = _payslipRunInstance.AsQueryable()
+                                            .AsNoTracking()
+                                            .Where(u => u.Id == requestVoucherDecimoTercerMes.PaySlipRunId 
+                                                    && u.Payslip.EmployeeId == requestVoucherDecimoTercerMes.EmployeeId)
+                         .Select(p => new VoucherDecimoTercerMesResponseDto
+                         {
+                             PayslipName = p.Name,
+                             PayslipRunName = p.Name,
+                             State = p.State,
+                             EmployeeId = requestVoucherDecimoTercerMes.EmployeeId,
+                             EmployeeName = p.Payslip.Employee.Name,
+                             Identificacion = p.Payslip.Employee.IdentificationId,
+                             EmployeeDepartment = p.Payslip.Employee.Department.Name,
+                             EmployeeJobName = p.Payslip.Employee.Job.Name,
+                             EmployeeJournal = p.Payslip.Employee.Journal.Descripcion,
+                             BarCode = p.Payslip.Employee.BarCode,
+                             FechaPago = p.DateStart.ToString("dd/MM/yyyy") + " al " + p.DateEnd.ToString("dd/MM/yyyy"),
+                             Moneda = p.CurrencyId == 2 ? "$" : "L",
+                             DateStart = p.DateStart,
+                             DateEnd = p.DateEnd,
+                         }).FirstOrDefault();
+
+                if (voucherDecimoTercerMes == null)
+                {
+                    return Response<VoucherDecimoTercerMesResponseDto>.Validation("No se encontró la corrida de planilla para el empleado.");
+                }
+
+                string sql = $"EXEC dbo.GetVoucherDecimoTercerMesByEmployee {requestVoucherDecimoTercerMes.PaySlipId}";
+
+                var decimoTercerMes = rrhh_Web_DBContext.DecimoTercerMes
+                .FromSqlRaw(sql).ToList().Select(x => new DecimoTercerMesDetalleResponseDto
+                {
+                    Orden = x.Linea,
+                    Concepto = x.Concepto,
+                    Valor = x.Monto,
+                    Cantidad = x.Cantidad,
+                    Codigo = x.Code,
+                }) .ToList();
+
+                voucherDecimoTercerMes.Detalle = decimoTercerMes;
+
+            return Response<VoucherDecimoTercerMesResponseDto>.Success(voucherDecimoTercerMes);
+        }
+
         public List<VoucherHorasExtasDto.DetalleHoras> ObtenerDetalleHoras(int employeeid, int paysliprunid)
         {
 
@@ -367,59 +432,66 @@ namespace RRHH_WEB_API.Features.Maestros
             {
 
            
-            List<int> cantidadHoras = new List<int> { 81, 64, 65, 63};
-            List<int> TotalLineas = new List<int> { 82, 68, 69, 70, 86, 71 };
-            List<string> Codes = new List<string> { "HE_25", "HE_50", "HE_75", "HE_100", "BASE_EX", "TPHE" };
-            List<string> CodesPagos = new List<string> { "PHE25", "PHE50", "PHE75", "PHE100", "BASE_EX", "TPHE" };
+            //List<int> cantidadHoras = new List<int> { 81, 64, 65, 63};
+            //List<int> TotalLineas = new List<int> { 82, 68, 69, 70, 86, 71 };
+            //List<string> Codes = new List<string> { "HE_25", "HE_50", "HE_75", "HE_100", "BASE_EX", "TPHE" };
+            //List<string> CodesPagos = new List<string> { "PHE25", "PHE50", "PHE75", "PHE100","PHEN100", "BASE_EX", "TPHE" };
 
-            var detalleHoras = _payslipRunInstance.AsQueryable().AsNoTracking()
-                                .Where(p => p.Id == paysliprunid && p.Payslip.EmployeeId == employeeid && Codes.Contains(p.Payslip.PayslipLine.Code)
-                                        )
-                            .Select(p => new VoucherHorasExtasDto.DetalleHoras
-                            {
-                                Code=p.Payslip.PayslipLine.Code,
-                                CodeRelated= p.Payslip.PayslipLine.Code== "BASE_EX" || p.Payslip.PayslipLine.Code == "TPHE" ? p.Payslip.PayslipLine.Code: "P" + p.Payslip.PayslipLine.Code.Replace("_","") ,
-                                Detalle = p.Payslip.PayslipLine.Name,
-                                CantidadHoras = cantidadHoras.Contains(p.Payslip.PayslipLine.SalaryRuleId)==true?(decimal)p.Payslip.PayslipLine.Amount:0,
-                            }).ToList();
-
-
+            //var detalleHoras = _payslipRunInstance.AsQueryable().AsNoTracking()
+            //                    .Where(p => p.Id == paysliprunid && p.Payslip.EmployeeId == employeeid && Codes.Contains(p.Payslip.PayslipLine.Code)
+            //                            )
+            //                .Select(p => new VoucherHorasExtasDto.DetalleHoras
+            //                {
+            //                    Code=p.Payslip.PayslipLine.Code,
+            //                    CodeRelated= p.Payslip.PayslipLine.Code== "BASE_EX" || p.Payslip.PayslipLine.Code == "TPHE" ? p.Payslip.PayslipLine.Code: "P" + p.Payslip.PayslipLine.Code.Replace("_","") ,
+            //                    Detalle = p.Payslip.PayslipLine.Name,
+            //                    CantidadHoras = cantidadHoras.Contains(p.Payslip.PayslipLine.SalaryRuleId)==true?(decimal)p.Payslip.PayslipLine.Amount:0,
+            //                }).ToList();
 
 
-                var Pago_detalleHoras = _payslipRunInstance.AsQueryable().AsNoTracking()
-                    .Where(p => p.Id == paysliprunid && p.Payslip.EmployeeId == employeeid && CodesPagos.Contains(p.Payslip.PayslipLine.Code)
-                            )
-                .Select(p => new VoucherHorasExtasDto.DetalleHoras
+
+
+            //    var Pago_detalleHoras = _payslipRunInstance.AsQueryable().AsNoTracking()
+            //        .Where(p => p.Id == paysliprunid && p.Payslip.EmployeeId == employeeid && CodesPagos.Contains(p.Payslip.PayslipLine.Code)
+            //                )
+            //    .Select(p => new VoucherHorasExtasDto.DetalleHoras
+            //    {
+            //        Code = p.Payslip.PayslipLine.Code,
+ 
+            //        Detalle = p.Payslip.PayslipLine.Name,
+                     
+            //        TotalLinea = TotalLineas.Contains(p.Payslip.PayslipLine.SalaryRuleId)==true?(decimal)p.Payslip.PayslipLine.Amount:0
+            //                }).ToList();
+
+
+            //    foreach (var item in detalleHoras)
+            //    {
+            //        item.TotalLinea = Pago_detalleHoras.AsQueryable().AsNoTracking().FirstOrDefault(e => e.Code == item.CodeRelated).TotalLinea;
+            //    }
+
+                var paySlipId = _paysLipInstance
+                                .AsQueryable()
+                                .AsNoTracking()
+                                .First(d=> d.PayslipRunId==paysliprunid && d.EmployeeId==employeeid).Id;
+
+
+                string sql = $"EXEC dbo.GetVoucher_HE {paySlipId}";
+
+                var detalleHE = rrhh_Web_DBContext.DetallesHorasExtras
+                .FromSqlRaw(sql).ToList().Select(x => new VoucherHorasExtasDto.DetalleHoras
                 {
-                    Code = p.Payslip.PayslipLine.Code,
-                    //CodeRelated = "P" + p.Payslip.PayslipLine.Code,
-                    Detalle = p.Payslip.PayslipLine.Name,
-                    //CantidadHoras = cantidad_detalleHoras.AsQueryable().AsNoTracking().FirstOrDefault(r => r.CodeRelated == p.Payslip.PayslipLine.Code).CantidadHoras,
-                    TotalLinea = TotalLineas.Contains(p.Payslip.PayslipLine.SalaryRuleId)==true?(decimal)p.Payslip.PayslipLine.Amount:0
-                            }).ToList();
+                    Orden = x.Orden,
+                    Concepto = x.Detalle,
+                    Valor = x.TotalLinea,
+                    CantidadHoras = x.CantidadHoras,
+                    Code = x.Code,
+                }).ToList();
 
 
-                foreach (var item in detalleHoras)
-                {
-                    item.TotalLinea = Pago_detalleHoras.AsQueryable().AsNoTracking().FirstOrDefault(e => e.Code == item.CodeRelated).TotalLinea;
-                }
 
-                var detalleHorasSinDuplicados = detalleHoras.GroupBy(x => x.Code).Select(d => d.First()).ToList(); 
 
-                foreach (var item in detalleHorasSinDuplicados)
-                {
-                    foreach (var elemento in ordenDetalle)
-                    {
-                        if (item.Code == elemento.Code)
-                        {
-                            item.Orden = elemento.Orden;
-                        }
-                    }
-
-                }
-
-                return detalleHorasSinDuplicados.OrderBy(p => p.Orden).ToList();
-                //return new List<VoucherHorasExtasDto.DetalleHoras>();
+                return detalleHE; 
+              
             }
             catch (Exception ex)
             {
@@ -453,6 +525,8 @@ namespace RRHH_WEB_API.Features.Maestros
                     {
                         ID = x.Id,
                         Name = x.Name,
+                        PayslipId = x.Payslip.Id,
+                        PayrollTypeId = x.PayRollTypeId,
                         CreateDate = x.CreateDate
                     }).Distinct().OrderByDescending(x => x.CreateDate).ToList();
 
@@ -569,17 +643,17 @@ namespace RRHH_WEB_API.Features.Maestros
                                 EmployeeJournal = p.Payslip.Employee.Journal.Descripcion,
                                 BarCode = p.Payslip.Employee.BarCode,
                                 FechaPago = p.DateStart.ToShortDateString() + " al " + p.DateEnd.ToShortDateString(),
-                                Moneda = p.CurrencId == 2 ? "USD" : "L",
+                                Moneda = p.CurrencyId == 2 ? "USD" : "L",
                                 DateStart = p.DateStart,
                                 DateEnd = p.DateEnd,
                                 Detalles = ObtenerDetalleHoras(employeeId, paysliprunid),
                             }).FirstOrDefault();
 
-                    voucherPorHorasExtras.TotalHorasExtras = voucherPorHorasExtras.Detalles.Where(p => p.Code == "TPHE").Sum(t => t.TotalLinea);
+                    voucherPorHorasExtras.TotalHorasExtras = voucherPorHorasExtras.Detalles.Where(p => p.Code == "TPHE").Sum(t => t.Valor);
 
                     voucherPorHorasExtras.TotalCantidadHoras = voucherPorHorasExtras.Detalles.Where(x => x.Code != "TPHE").Sum(p => p.CantidadHoras);
 
-                    voucherPorHorasExtras.Detalles = voucherPorHorasExtras.Detalles.Where(p => p.Code != "TPHE").ToList();
+                    //voucherPorHorasExtras.Detalles = voucherPorHorasExtras.Detalles.Where(p => p.Code != "TPHE").ToList();
 
                     string filas = "";
 
@@ -612,7 +686,7 @@ namespace RRHH_WEB_API.Features.Maestros
 
                     foreach (var item in voucherPorHorasExtras.Detalles)
                     {
-                        filas = filas + " <tr><td>" + item.Detalle+"</td>"+ "<td>" + item.CantidadHoras + "</td>" + "<td>" + item.TotalLinea.ToString("N2") + "</td></tr>";
+                        //filas = filas + " <tr><td>" + item.Detalle+"</td>"+ "<td>" + item.CantidadHoras + "</td>" + "<td>" + item.TotalLinea.ToString("N2") + "</td></tr>";
                     }
 
 
@@ -700,7 +774,7 @@ namespace RRHH_WEB_API.Features.Maestros
                             BarCode = x.Employee.BarCode,
                         DateStart = x.PayslipRun.DateStart,
                             DateEnd = x.PayslipRun.DateEnd,
-                            Moneda = x.PayslipRun.CurrencId == 2 ? "USD" : "L"
+                            Moneda = x.PayslipRun.CurrencyId == 2 ? "USD" : "L"
                         }).ToList();
 
 

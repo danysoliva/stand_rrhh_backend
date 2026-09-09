@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
@@ -178,17 +178,41 @@ namespace RRHH_WEB_API.Features.GestionesVarias
         }
 
         [HttpPost("cambiarEstadoQuejaSugerenciaDenuncia")]
+        [Authorize]
         public IActionResult CambiarEstadoQuejaSugerenciaDenuncia([FromBody] int id)
         {
-            var response = gestionesVariasService.CambiarEstadoQuejaSugerenciaDenuncia(id);
+            IActionResult userResponse = this.GetClaim("EmpleadoId", out int empleadoId);
+            if (empleadoId == 0)
+                return userResponse;
+
+            var response = gestionesVariasService.CambiarEstadoQuejaSugerenciaDenuncia(id, empleadoId);
             return this.ActionResultFrom(response);
         }
 
 
         [HttpGet("cambiarEstadoQuejaSugerenciaDenunciaManual/{idQuejaDenunciaSugerencia}/{estadoId}")]
-        public IActionResult CambiarEstadoQuejaSugerenciaDenunciaManual( int idQuejaDenunciaSugerencia,int estadoId)
+        [Authorize]
+        public IActionResult CambiarEstadoQuejaSugerenciaDenunciaManual(int idQuejaDenunciaSugerencia, int estadoId)
         {
-            var response = gestionesVariasService.CambiarEstadoQuejaSugerenciaDenunciaManual(idQuejaDenunciaSugerencia, estadoId);
+            IActionResult userResponse = this.GetClaim("EmpleadoId", out int empleadoId);
+            if (empleadoId == 0)
+                return userResponse;
+
+            var response = gestionesVariasService.CambiarEstadoQuejaSugerenciaDenunciaManual(idQuejaDenunciaSugerencia, estadoId, empleadoId);
+            return this.ActionResultFrom(response);
+        }
+
+        [HttpGet("obtenerQuejasSugerenciasDenunciasLog/{quejaSugerenciaDenunciaId}")]
+        public IActionResult ObtenerQuejasSugerenciasDenunciasLogPorRegistro(int quejaSugerenciaDenunciaId)
+        {
+            var response = gestionesVariasService.ObtenerQuejasSugerenciasDenunciasLogPorRegistro(quejaSugerenciaDenunciaId);
+            return this.ActionResultFrom(response);
+        }
+
+        [HttpPost("registrarQuejaSugerenciaDenunciaLog")]
+        public IActionResult RegistrarQuejaSugerenciaDenunciaLog([FromBody] QuejaSugerenciaDenunciaLogCreateDto dto)
+        {
+            var response = gestionesVariasService.RegistrarQuejaSugerenciaDenunciaLog(dto);
             return this.ActionResultFrom(response);
         }
     }

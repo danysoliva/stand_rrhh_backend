@@ -1,9 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using RRHH_WEB_API._Common;
 using RRHH_WEB_API._Entidades;
 
 using RRHH_WEB_API._Infraestructura;
+using RRHH_WEB_API.Features.GestionesVarias;
 using RRHH_WEB_API.Features.Maestros.Dtos;
 using RRHH_WEB_API.Features.Solicitud.Clases;
 using RRHH_WEB_API.Features.Solicitud.Dtos;
@@ -45,6 +46,7 @@ namespace RRHH_WEB_API.Features.Solicitud
         private readonly DbSet<Feriado> _feriadoInstance;
         private readonly DbSet<RequestItem> _requestItemInstance;
         private readonly DbSet<RequestConstanciaItem> _requestConstanciaItemInstance;
+        private readonly DbSet<AuditLog> _auditLogInstance;
         private readonly DbSet<PeriodoVacacion> _peridoVacacionInstance;
         private readonly DbSet<EmailNotificacionConfig> _emailNotificacionConfigInstance;
        
@@ -85,6 +87,7 @@ namespace RRHH_WEB_API.Features.Solicitud
             _feriadoInstance = acs_DBContext.Feriado;
             _requestItemInstance = _acs_DBContext.RequestItem;
             _requestConstanciaItemInstance = _acs_DBContext.RequestConstanciaItem;
+            _auditLogInstance = _acs_DBContext.AuditLog;
             _tipoVacacionesInstance = _acs_DBContext.TipoVacaciones;
             _peridoVacacionInstance = _acs_DBContext.PeriodoVacacion;
             _emailNotificacionConfigInstance = rrhh_Web_DBContext.EmailNotificacionConfig;
@@ -224,7 +227,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                                         .OrderByDescending(x => x.Id)
                                         .FirstOrDefault();
 
-            return (payslipRun.IsNotNull() && payslipRun.CurrencId == 2) ? payslipRun.Rate : 1;
+            return (payslipRun.IsNotNull() && payslipRun.CurrencyId == 2) ? payslipRun.Rate : 1;
         }
 
         private ConstanciaTrabajoIngresoDeduccionDto ObtenerSalarioOrdinario(int employeeId, decimal tasa)
@@ -359,7 +362,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                 //});
 
                 var conceptos_seleccionados = _requestConstanciaItemInstance.AsQueryable().AsNoTracking()
-                    .Where(r => r.RequestConstanciaId == solicitudConstanciaId && r.RequestItemId != depreciacionConceptoId)
+                    .Where(r => r.RequestConstanciaId == solicitudConstanciaId && r.RequestItemId != depreciacionConceptoId && r.Active==true)
                     .Select(r => r.RequestItemId).ToList();
 
                 var deductions = rrhh_Web_DBContext.DeduccionForConstancia
@@ -387,7 +390,9 @@ namespace RRHH_WEB_API.Features.Solicitud
         {
             try
             {
-                var conceptos = _requestItemInstance.AsQueryable().AsNoTracking()
+                var conceptos = _requestItemInstance.AsQueryable()
+                            .AsNoTracking()
+                            .Where(g=> g.Active==true)
                             .Select(x => new ConceptoDto
                             {
                                 Id = x.Id,
@@ -403,48 +408,48 @@ namespace RRHH_WEB_API.Features.Solicitud
                 return Response<List<ConceptoDto>>.Excepcion(ex.Message);
             };
         }
+        /// <summary>
+        /// Solicitudes del empleado (pantalla «Mis solicitudes»). Incluye todos los estados activos
+        /// (En Proceso, Aprobado, Denegado, etc.); solo excluye filas con <c>enable = 0</c> (eliminadas por el usuario).
+        /// </summary>
         public Response<List<SolicitudContanciaDto>> ObtenerSolicitudesDeConstanciasPorEmpleadoId(int empleadoId)
         {
             try
             {
+                var empleado = _employeeInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == empleadoId);
+                if (empleado == null)
+                    return Response<List<SolicitudContanciaDto>>.Validation("Empleado no encontrado.");
 
-                //==============Nueva Logica con la Migracion
-                var empleado = _employeeInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.Id == empleadoId);
-                var constancias = _requestConstanciaInstance.AsQueryable().AsNoTracking()
-                    .Where(x => x.Enable && x.EmployeeId == empleadoId);
-
-                List<SolicitudContanciaDto> solicitudesDeConstancias = constancias
-                    .Select( constancias => new SolicitudContanciaDto
+                var datosSolicitudes = _requestConstanciaInstance.AsNoTracking()
+                    .Where(x => x.Enable && x.EmployeeId == empleadoId)
+                    .Select(x => new
                     {
-                        Id = constancias.Id,
+                        x.Id,
+                        x.EmployeeId,
+                        x.ResquestTypeId,
+                        RequestTypeName = x.RequestType.Name,
+                        x.RequestStateId,
+                        RequestStateName = x.RequestState.Name,
+                        x.Comment,
+                        x.CreatedDate
+                    })
+                    .OrderByDescending(x => x.CreatedDate)
+                    .ToList();
+
+                List<SolicitudContanciaDto> solicitudesDeConstancias = datosSolicitudes
+                    .Select(x => new SolicitudContanciaDto
+                    {
+                        Id = x.Id,
                         EmployeeName = empleado.Name,
-                        EmployeeId = constancias.EmployeeId,
-                        RequestTypeId = constancias.ResquestTypeId,
-                        RequestType = constancias.RequestType.Name,
-                        RequestStateId = constancias.RequestStateId,
-                        RequestState = constancias.RequestState.Name,
-                        Comment = constancias.Comment,
-                        CreatedDate = constancias.CreatedDate
-                    }).OrderByDescending(y => y.CreatedDate).ToList();
-                //=================Fin Nueva Logica con la Migracion    
-
-
-                //==============Lógica Anterior a la Migracion
-                //List<SolicitudContanciaDto> solicitudesDeConstancias = _requestConstanciaInstance.AsQueryable().AsNoTracking()
-                //    .Where(x => x.Enable && x.EmployeeId == empleadoId)
-                //    .Select(x => new SolicitudContanciaDto
-                //    {
-                //        Id = x.Id,
-                //        EmployeeName = x.Employee.Name,
-                //        EmployeeId = x.EmployeeId,
-                //        RequestTypeId = x.ResquestTypeId,
-                //        RequestType = x.RequestType.Name,
-                //        RequestStateId = x.RequestStateId,
-                //        RequestState = x.RequestState.Name,
-                //        Comment = x.Comment,
-                //        CreatedDate = x.CreatedDate
-                //    }).OrderByDescending(y => y.CreatedDate).ToList();
-                //=================Fin Lógica Anterior a la Migracion
+                        EmployeeId = x.EmployeeId,
+                        RequestTypeId = x.ResquestTypeId,
+                        RequestType = x.RequestTypeName,
+                        RequestStateId = x.RequestStateId,
+                        RequestState = x.RequestStateName,
+                        Comment = x.Comment,
+                        CreatedDate = x.CreatedDate
+                    }).ToList();
 
                 return Response<List<SolicitudContanciaDto>>.Success(solicitudesDeConstancias);
             }
@@ -476,6 +481,15 @@ namespace RRHH_WEB_API.Features.Solicitud
                 };
 
                 _requestConstanciaInstance.Add(solicitudConstancia);
+                _acs_DBContext.SaveChanges();
+
+                AgregarAuditLogSolicitudConstancia(
+                    solicitudConstancia.Id,
+                    "CREADA",
+                    null,
+                    solicitudConstancia.RequestStateId,
+                    empleadoId,
+                    $"TipoConstanciaId={tipoConstanciaId}");
                 _acs_DBContext.SaveChanges();
 
                 var correosRRHH = _emailNotificacionConfigInstance.AsQueryable().AsNoTracking()
@@ -548,10 +562,23 @@ namespace RRHH_WEB_API.Features.Solicitud
         {
             try
             {
-                RequestConstancia solicitud = _requestConstanciaInstance.AsQueryable().Where(x => x.Id == solicitudId).FirstOrDefault();
+                RequestConstancia solicitud = _requestConstanciaInstance.AsQueryable().FirstOrDefault(x => x.Id == solicitudId);
+                if (solicitud == null || solicitud.EmployeeId != empleadoId)
+                    return Response<List<SolicitudContanciaDto>>.Validation("Solicitud no encontrada o no autorizada.");
+
+                int estadoAnteriorId = solicitud.RequestStateId;
                 solicitud.Enable = false;
 
                 _acs_DBContext.RequestConstancia.Update(solicitud);
+                _acs_DBContext.SaveChanges();
+
+                AgregarAuditLogSolicitudConstancia(
+                    solicitudId,
+                    "DESHABILITADA",
+                    estadoAnteriorId,
+                    null,
+                    empleadoId,
+                    null);
                 _acs_DBContext.SaveChanges();
 
                 return ObtenerSolicitudesDeConstanciasPorEmpleadoId(empleadoId);
@@ -562,7 +589,7 @@ namespace RRHH_WEB_API.Features.Solicitud
             }
         }
 
-        public Response<List<SolicitudContanciaDto>> ObtenerSolicitudesDeConstanciasPorEstadoId(int empleadoId, int estadoId = 0)
+        public Response<List<SolicitudContanciaDto>> ObtenerSolicitudesDeConstanciasPorEstadoId(int empleadoId, int estadoId = 0, bool incluirDenegadas = false)
         {
             try
             {
@@ -586,9 +613,14 @@ namespace RRHH_WEB_API.Features.Solicitud
 
 
                 // 1. Obtenemos los datos de la primera base de datos (Solicitudes)
-                // Usamos .ToList() para cerrar la consulta de este contexto antes de pasar al siguiente
-                var datosSolicitudes = _requestConstanciaInstance.AsNoTracking()
-                    .Where(x => x.Enable && x.RequestStateId != (int)EstadoSolicitudEnum.Denegado)
+                var solicitudesQuery = _requestConstanciaInstance.AsNoTracking()
+                    .Where(x => x.Enable);
+                if (!incluirDenegadas)
+                {
+                    solicitudesQuery = solicitudesQuery.Where(x => x.RequestStateId != (int)EstadoSolicitudEnum.Denegado);
+                }
+
+                var datosSolicitudes = solicitudesQuery
                     .Select(x => new {
                         x.Id,
                         x.EmployeeId,
@@ -649,10 +681,15 @@ namespace RRHH_WEB_API.Features.Solicitud
         {
             try
             {
+                RequestConstancia solicitud = _requestConstanciaInstance.AsQueryable()
+                    .FirstOrDefault(x => x.Id == cambioEstadoSolicitudDto.SolicitudId);
+                if (solicitud == null)
+                    return Response<List<SolicitudContanciaDto>>.Validation("Solicitud no encontrada.");
+
+                int estadoAnteriorId = solicitud.RequestStateId;
+
                 _acs_DBContext.Database.BeginTransaction();
 
-
-                RequestConstancia solicitud = _requestConstanciaInstance.AsQueryable().Where(x => x.Id == cambioEstadoSolicitudDto.SolicitudId).FirstOrDefault();
                 solicitud.Comment = cambioEstadoSolicitudDto.Comentario ?? "";
                 solicitud.RequestStateId = cambioEstadoSolicitudDto.EstadoId;
                 _acs_DBContext.RequestConstancia.Update(solicitud);
@@ -668,8 +705,8 @@ namespace RRHH_WEB_API.Features.Solicitud
                             RequestItemId = c.Id,
                             Name = c.Text,
                             Value = c.Valor,
-                            Moneda = c.Moneda
-
+                            Moneda = c.Moneda,
+                            Active = true
                         };
                         _requestConstanciaItemInstance.Add(requestConstanciaItem);
                     }
@@ -679,6 +716,15 @@ namespace RRHH_WEB_API.Features.Solicitud
                 }
 
                 _acs_DBContext.Database.CommitTransaction();
+
+                AgregarAuditLogSolicitudConstancia(
+                    cambioEstadoSolicitudDto.SolicitudId,
+                    "ESTADO_CAMBIADO",
+                    estadoAnteriorId,
+                    cambioEstadoSolicitudDto.EstadoId,
+                    empleadoId,
+                    string.IsNullOrWhiteSpace(cambioEstadoSolicitudDto.Comentario) ? null : cambioEstadoSolicitudDto.Comentario.Trim());
+                _acs_DBContext.SaveChanges();
 
                 var correosRRHH = _emailNotificacionConfigInstance.AsQueryable().AsNoTracking()
                 .Where(x => x.Active == true && x.EventCode == "NOTIFICACION_CONSTANCIA").Select(x => x.Email).ToList();
@@ -732,8 +778,11 @@ namespace RRHH_WEB_API.Features.Solicitud
             try
             {
                 RequestConstancia constancia = _requestConstanciaInstance.AsQueryable().Where(p => p.Id == solicitudConstanciaId).FirstOrDefault();
-                int empleadoIdConstancia = constancia.EmployeeId;
+                if (constancia == null)
+                    return Response<ConstanciaTrabajoDto>.Validation("Solicitud no encontrada.");
 
+                int empleadoIdConstancia = constancia.EmployeeId;
+                string simboloMoneda = "";
 
                 var rolUsuaio = _userDelegationInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.EmployeeId == empleadoId);
 
@@ -751,21 +800,44 @@ namespace RRHH_WEB_API.Features.Solicitud
                     return Response<ConstanciaTrabajoDto>.Validation("No tiene permiso para realizar esta acción");
                 }
 
+                AgregarAuditLogSolicitudConstancia(
+                    solicitudConstanciaId,
+                    "CONSULTA_IMPRESION",
+                    constancia.RequestStateId,
+                    null,
+                    empleadoId,
+                    null);
+                _acs_DBContext.SaveChanges();
+                 
+                var moneda = _payslipRunInstance.AsQueryable().AsNoTracking().Where(d => d.Payslip.EmployeeId == empleado.Id).OrderByDescending(d=> d.Id).Take(1).FirstOrDefault().CurrencyId;
+                
+                if (moneda==2)
+                {
+                    simboloMoneda = "USD";
+                }
+                else if (moneda == 44)
+                {
+                    simboloMoneda = "L";
+                }
+                else
+                {
+                    simboloMoneda = "N/D";
+                }
 
                 ConstanciaTrabajoDto constanciaTrabajo = _employeeInstance.AsQueryable().AsNoTracking()
-                    .Where(y => y.Id == empleadoIdConstancia)
-                    .Select(x => new ConstanciaTrabajoDto
-                    {
-                        TipoConstanciaId = constancia.ResquestTypeId,
-                        Moneda = x.Contract.TypeId == 2 ? "USD" : "L",
-                        Employee = empleado.Name,
-                        IdentificationId = x.IdentificationId,
-                        Department = x.Department.Name,
-                        Job = x.Job.Name,
-                        FechaIngreso = x.Contract.DateStart??DateTime.Now,
-                        Ingresos = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
-                        Deducciones = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
-                    }).FirstOrDefault();
+                        .Where(y => y.Id == empleadoIdConstancia)
+                        .Select(x => new ConstanciaTrabajoDto
+                        {
+                            TipoConstanciaId = constancia.ResquestTypeId,
+                            Moneda = simboloMoneda,
+                            Employee = empleado.Name,
+                            IdentificationId = x.IdentificationId,
+                            Department = x.Department.Name,
+                            Job = x.Job.Name,
+                            FechaIngreso = x.Contract.DateStart ?? DateTime.Now,
+                            Ingresos = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
+                            Deducciones = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
+                        }).FirstOrDefault();
 
                 DateTimeFormatInfo spanishformat = new CultureInfo("es-ES", false).DateTimeFormat;
                 constanciaTrabajo.DiaIngreso = constanciaTrabajo.FechaIngreso.Day;
@@ -780,8 +852,9 @@ namespace RRHH_WEB_API.Features.Solicitud
                 constanciaTrabajo.Ingresos.Add(ObtenerOtrosIngresos(empleadoIdConstancia, tasa));
 
 
-                RequestConstanciaItem depreciacionItem = _requestConstanciaItemInstance.AsQueryable().AsNoTracking()
-                                                        .FirstOrDefault(r => r.RequestConstanciaId == solicitudConstanciaId 
+                RequestConstanciaItem depreciacionItem = _requestConstanciaItemInstance
+                                                        .AsQueryable().AsNoTracking()
+                                                        .FirstOrDefault(r => r.RequestConstanciaId == solicitudConstanciaId
                                                         && r.RequestItemId == depreciacionConceptoId);
                 if (depreciacionItem.IsNotNull())
                 {
@@ -815,6 +888,119 @@ namespace RRHH_WEB_API.Features.Solicitud
                 return Response<ConstanciaTrabajoDto>.Excepcion(e.Message);
             }
         }
+
+        public Response<List<SolicitudConstanciaLogDto>> ObtenerHistorialSolicitudConstancia(int empleadoIdLogueado, int solicitudConstanciaId)
+        {
+            try
+            {
+                var solicitud = _requestConstanciaInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == solicitudConstanciaId);
+                if (solicitud == null)
+                    return Response<List<SolicitudConstanciaLogDto>>.Validation("Solicitud no encontrada.");
+
+                var usuarioLogueado = _employeeInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == empleadoIdLogueado);
+                if (usuarioLogueado == null)
+                    return Response<List<SolicitudConstanciaLogDto>>.Validation("Usuario no encontrado.");
+
+                usuarioLogueado.UserDelegation = _userDelegationInstance.FirstOrDefault(f => f.EmployeeId == empleadoIdLogueado);
+
+                bool esRrhhOAdmin = usuarioLogueado.EsEmpleadoRRHHAdministrador() || usuarioLogueado.EsEmpleadoAdministrador();
+                bool esDueno = solicitud.EmployeeId == empleadoIdLogueado;
+
+                if (!esRrhhOAdmin && !esDueno)
+                    return Response<List<SolicitudConstanciaLogDto>>.Validation("No tiene permiso para visualizar ésta información.");
+
+                long idEntidad = solicitudConstanciaId;
+
+                var items = _auditLogInstance.AsQueryable().AsNoTracking()
+                    .Where(r => r.TipoEntidad == AuditLogTipoEntidad.SolicitudConstancia && r.IdEntidad == idEntidad)
+                    .OrderBy(r => r.FechaHora)
+                    .Select(r => new SolicitudConstanciaLogDto
+                    {
+                        Id = r.Id,
+                        SolicitudConstanciaId = (int)r.IdEntidad,
+                        FechaHora = r.FechaHora,
+                        Accion = r.Accion,
+                        EstadoAnteriorId = r.EstadoAnteriorId,
+                        EstadoNuevoId = r.EstadoNuevoId,
+                        UsuarioId = r.IdUser,
+                        Detalle = r.Detalle
+                    }).ToList();
+
+                var idsUsuarios = items.Where(i => i.UsuarioId.HasValue).Select(i => i.UsuarioId.Value).Distinct().ToList();
+                if (idsUsuarios.Count > 0)
+                {
+                    var nombresPorEmpleadoId = _employeeInstance.AsQueryable().AsNoTracking()
+                        .Where(e => idsUsuarios.Contains(e.Id))
+                        .ToDictionary(e => e.Id, e => e.Name ?? string.Empty);
+                    foreach (var fila in items)
+                    {
+                        if (fila.UsuarioId.HasValue && nombresPorEmpleadoId.TryGetValue(fila.UsuarioId.Value, out var nombre))
+                            fila.UsuarioNombre = nombre;
+                    }
+                }
+
+                var idsEstados = items
+                    .SelectMany(i => new[] { i.EstadoAnteriorId, i.EstadoNuevoId })
+                    .Where(id => id.HasValue)
+                    .Select(id => id.Value)
+                    .Distinct()
+                    .ToList();
+                if (idsEstados.Count > 0)
+                {
+                    var nombresPorEstadoId = _requestStateInstance.AsQueryable().AsNoTracking()
+                        .Where(s => idsEstados.Contains(s.Id))
+                        .ToDictionary(s => s.Id, s => s.Name ?? string.Empty);
+                    foreach (var fila in items)
+                    {
+                        if (fila.EstadoAnteriorId.HasValue && nombresPorEstadoId.TryGetValue(fila.EstadoAnteriorId.Value, out var nombreAnt))
+                            fila.EstadoAnteriorNombre = nombreAnt;
+                        if (fila.EstadoNuevoId.HasValue && nombresPorEstadoId.TryGetValue(fila.EstadoNuevoId.Value, out var nombreNuevo))
+                            fila.EstadoNuevoNombre = nombreNuevo;
+                    }
+                }
+
+                return Response<List<SolicitudConstanciaLogDto>>.Success(items);
+            }
+            catch (Exception ex)
+            {
+                return Response<List<SolicitudConstanciaLogDto>>.Excepcion(ex.Message);
+            }
+        }
+
+        private void AgregarAuditLogSolicitudConstancia(int solicitudConstanciaId, string accion, int? estadoAnteriorId, int? estadoNuevoId, int? idUser, string detalle)
+        {
+            _auditLogInstance.Add(new AuditLog
+            {
+                TipoEntidad = AuditLogTipoEntidad.SolicitudConstancia,
+                IdEntidad = solicitudConstanciaId,
+                FechaHora = FechaHoraLocalCentroamericaSolicitud(),
+                Accion = accion,
+                EstadoAnteriorId = estadoAnteriorId,
+                EstadoNuevoId = estadoNuevoId,
+                IdUser = idUser,
+                Detalle = detalle
+            });
+        }
+
+        private static DateTime FechaHoraLocalCentroamericaSolicitud()
+        {
+            foreach (var zoneId in new[] { "Central America Standard Time", "America/Tegucigalpa" })
+            {
+                try
+                {
+                    var tz = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+                    return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+                }
+                catch (TimeZoneNotFoundException)
+                {
+                }
+            }
+
+            return DateTime.Now;
+        }
+
         #endregion
 
 
@@ -998,6 +1184,15 @@ namespace RRHH_WEB_API.Features.Solicitud
 
                 _requestVacacionTrackingInstance.Add(requestVacacionTracking);
                 _acs_DBContext.SaveChanges();
+
+                AgregarAuditLogSolicitudVacacion(
+                    solicitudVacacion.Id,
+                    "CREADA",
+                    null,
+                    solicitudVacacion.RequestStateId,
+                    empleadoId,
+                    null);
+                _acs_DBContext.SaveChanges();
                 _acs_DBContext.Database.CommitTransaction();
 
 
@@ -1079,6 +1274,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                 RequestVacacion solicitud = _requestVacacionInstance.AsQueryable()
                                                 .Where(x => x.Id == solicitudId)
                                                 .FirstOrDefault();
+                int estadoAnteriorId = solicitud.RequestStateId;
                 solicitud.Enable = false;
                 _acs_DBContext.RequestVacacion.Update(solicitud);
 
@@ -1089,6 +1285,15 @@ namespace RRHH_WEB_API.Features.Solicitud
                 };
                 _requestVacacionTrackingInstance.Add(requestVacacionTracking);
 
+                _acs_DBContext.SaveChanges();
+
+                AgregarAuditLogSolicitudVacacion(
+                    solicitudId,
+                    "DESHABILITADA_ADMIN",
+                    estadoAnteriorId,
+                    null,
+                    empleadoId,
+                    null);
                 _acs_DBContext.SaveChanges();
                 _acs_DBContext.Database.CommitTransaction();
 
@@ -1119,6 +1324,15 @@ namespace RRHH_WEB_API.Features.Solicitud
                 _acs_DBContext.RequestVacacion.Update(solicitud);
                 _acs_DBContext.SaveChanges();
 
+                AgregarAuditLogSolicitudVacacion(
+                    solicitudId,
+                    "SINCRONIZADA_ODOO",
+                    solicitud.RequestStateId,
+                    null,
+                    empleadoId,
+                    null);
+                _acs_DBContext.SaveChanges();
+
                 return ObtenerSolicitudesDeVacacionPorEstadoId(empleadoId);
             }
             catch (Exception e)
@@ -1134,6 +1348,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                 _acs_DBContext.Database.BeginTransaction();
                 
                 RequestVacacion solicitud = _requestVacacionInstance.AsQueryable().Where(x => x.Id == solicitudId).FirstOrDefault();
+                int estadoAnteriorId = solicitud.RequestStateId;
                 solicitud.Enable = false;
                 _acs_DBContext.RequestVacacion.Update(solicitud);
 
@@ -1144,6 +1359,15 @@ namespace RRHH_WEB_API.Features.Solicitud
                 };
                 _requestVacacionTrackingInstance.Add(requestVacacionTracking);
 
+                _acs_DBContext.SaveChanges();
+
+                AgregarAuditLogSolicitudVacacion(
+                    solicitudId,
+                    "DESHABILITADA",
+                    estadoAnteriorId,
+                    null,
+                    empleadoId,
+                    null);
                 _acs_DBContext.SaveChanges();
                 _acs_DBContext.Database.CommitTransaction();
 
@@ -1156,7 +1380,7 @@ namespace RRHH_WEB_API.Features.Solicitud
             }
         }
 
-        public Response<List<SolicitudVacacionDto>> ObtenerSolicitudesDeVacacionPorEstadoId(int empleadoId, int estadoId = 0)
+        public Response<List<SolicitudVacacionDto>> ObtenerSolicitudesDeVacacionPorEstadoId(int empleadoId, int estadoId = 0, bool incluirRechazadas = false)
         {
             try
             {
@@ -1177,11 +1401,16 @@ namespace RRHH_WEB_API.Features.Solicitud
                 bool esVistaJefatura = empleadosACargo.Count() > 0;
 
 
-                var datosSolicitudes = _requestVacacionInstance.AsQueryable().AsNoTracking()
-                                                                    .Where(x => x.Enable == true
-                                                                            && x.SincronizadoEnOdoo == false
-                                                                            && x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorJefeInmediato
-                                                                            && x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorRRHH)
+                var solicitudesQuery = _requestVacacionInstance.AsQueryable().AsNoTracking()
+                    .Where(x => x.Enable == true && x.SincronizadoEnOdoo == false);
+                if (!incluirRechazadas)
+                {
+                    solicitudesQuery = solicitudesQuery.Where(x =>
+                        x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorJefeInmediato
+                        && x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorRRHH);
+                }
+
+                var datosSolicitudes = solicitudesQuery
                                                                     .Select(x => new {
                                                                         Id = x.Id,
                                                                         EmployeeId = x.EmployeeId,
@@ -1334,6 +1563,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                 string estadoSolicitud = _requestStateInstance.AsQueryable().AsNoTracking().Where(x => x.Id == cambioEstadoSolicitudDto.EstadoId).FirstOrDefault().Name;
 
                 RequestVacacion solicitudVacacion = _requestVacacionInstance.AsQueryable().Where(x => x.Id == cambioEstadoSolicitudDto.SolicitudId).FirstOrDefault();
+                int estadoAnteriorId = solicitudVacacion.RequestStateId;
                 solicitudVacacion.Comment = cambioEstadoSolicitudDto.Comentario ?? "";
                 solicitudVacacion.RequestStateId = cambioEstadoSolicitudDto.EstadoId;
 
@@ -1348,6 +1578,15 @@ namespace RRHH_WEB_API.Features.Solicitud
 
                 _acs_DBContext.SaveChanges();
                 _acs_DBContext.Database.CommitTransaction();
+
+                AgregarAuditLogSolicitudVacacion(
+                    cambioEstadoSolicitudDto.SolicitudId,
+                    "ESTADO_CAMBIADO",
+                    estadoAnteriorId,
+                    cambioEstadoSolicitudDto.EstadoId,
+                    empleadoId,
+                    string.IsNullOrWhiteSpace(cambioEstadoSolicitudDto.Comentario) ? null : cambioEstadoSolicitudDto.Comentario.Trim());
+                _acs_DBContext.SaveChanges();
 
                 var correosRRHH = _emailNotificacionConfigInstance.AsQueryable().AsNoTracking()
                   .Where(x => x.Active == true && x.EventCode == "NOTIFICACION_VACACIONES").Select(x => x.Email).ToList();
@@ -1616,6 +1855,105 @@ namespace RRHH_WEB_API.Features.Solicitud
             }
             
         }
+
+        public Response<List<SolicitudVacacionLogDto>> ObtenerHistorialSolicitudVacacion(int empleadoIdLogueado, int solicitudVacacionId)
+        {
+            try
+            {
+                var solicitud = _requestVacacionInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == solicitudVacacionId);
+                if (solicitud == null)
+                    return Response<List<SolicitudVacacionLogDto>>.Validation("Solicitud no encontrada.");
+
+                var usuarioLogueado = _employeeInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == empleadoIdLogueado);
+                if (usuarioLogueado == null)
+                    return Response<List<SolicitudVacacionLogDto>>.Validation("Usuario no encontrado.");
+
+                usuarioLogueado.UserDelegation = _userDelegationInstance.FirstOrDefault(f => f.EmployeeId == empleadoIdLogueado);
+
+                bool esRrhhOAdmin = usuarioLogueado.EsEmpleadoRRHHAdministrador() || usuarioLogueado.EsEmpleadoAdministrador();
+                bool esDueno = solicitud.EmployeeId == empleadoIdLogueado;
+                bool esJefeInmediato = solicitud.JefeInmediatoId == empleadoIdLogueado;
+                var empleadosACargo = ObtenerEmpleadosACargo(empleadoIdLogueado);
+                bool esJefeDelSolicitante = empleadosACargo.Contains(solicitud.EmployeeId);
+
+                if (!esRrhhOAdmin && !esDueno && !esJefeInmediato && !esJefeDelSolicitante)
+                    return Response<List<SolicitudVacacionLogDto>>.Validation("No tiene permiso para visualizar ésta información.");
+
+                long idEntidad = solicitudVacacionId;
+
+                var items = _auditLogInstance.AsQueryable().AsNoTracking()
+                    .Where(r => r.TipoEntidad == AuditLogTipoEntidad.SolicitudVacacion && r.IdEntidad == idEntidad)
+                    .OrderBy(r => r.FechaHora)
+                    .Select(r => new SolicitudVacacionLogDto
+                    {
+                        Id = r.Id,
+                        SolicitudVacacionId = (int)r.IdEntidad,
+                        FechaHora = r.FechaHora,
+                        Accion = r.Accion,
+                        EstadoAnteriorId = r.EstadoAnteriorId,
+                        EstadoNuevoId = r.EstadoNuevoId,
+                        UsuarioId = r.IdUser,
+                        Detalle = r.Detalle
+                    }).ToList();
+
+                var idsUsuarios = items.Where(i => i.UsuarioId.HasValue).Select(i => i.UsuarioId.Value).Distinct().ToList();
+                if (idsUsuarios.Count > 0)
+                {
+                    var nombresPorEmpleadoId = _employeeInstance.AsQueryable().AsNoTracking()
+                        .Where(e => idsUsuarios.Contains(e.Id))
+                        .ToDictionary(e => e.Id, e => e.Name ?? string.Empty);
+                    foreach (var fila in items)
+                    {
+                        if (fila.UsuarioId.HasValue && nombresPorEmpleadoId.TryGetValue(fila.UsuarioId.Value, out var nombre))
+                            fila.UsuarioNombre = nombre;
+                    }
+                }
+
+                var idsEstados = items
+                    .SelectMany(i => new[] { i.EstadoAnteriorId, i.EstadoNuevoId })
+                    .Where(id => id.HasValue)
+                    .Select(id => id.Value)
+                    .Distinct()
+                    .ToList();
+                if (idsEstados.Count > 0)
+                {
+                    var nombresPorEstadoId = _requestStateInstance.AsQueryable().AsNoTracking()
+                        .Where(s => idsEstados.Contains(s.Id))
+                        .ToDictionary(s => s.Id, s => s.Name ?? string.Empty);
+                    foreach (var fila in items)
+                    {
+                        if (fila.EstadoAnteriorId.HasValue && nombresPorEstadoId.TryGetValue(fila.EstadoAnteriorId.Value, out var nombreAnt))
+                            fila.EstadoAnteriorNombre = nombreAnt;
+                        if (fila.EstadoNuevoId.HasValue && nombresPorEstadoId.TryGetValue(fila.EstadoNuevoId.Value, out var nombreNuevo))
+                            fila.EstadoNuevoNombre = nombreNuevo;
+                    }
+                }
+
+                return Response<List<SolicitudVacacionLogDto>>.Success(items);
+            }
+            catch (Exception ex)
+            {
+                return Response<List<SolicitudVacacionLogDto>>.Excepcion(ex.Message);
+            }
+        }
+
+        private void AgregarAuditLogSolicitudVacacion(int solicitudVacacionId, string accion, int? estadoAnteriorId, int? estadoNuevoId, int? idUser, string detalle)
+        {
+            _auditLogInstance.Add(new AuditLog
+            {
+                TipoEntidad = AuditLogTipoEntidad.SolicitudVacacion,
+                IdEntidad = solicitudVacacionId,
+                FechaHora = FechaHoraLocalCentroamericaSolicitud(),
+                Accion = accion,
+                EstadoAnteriorId = estadoAnteriorId,
+                EstadoNuevoId = estadoNuevoId,
+                IdUser = idUser,
+                Detalle = detalle
+            });
+        }
+
         #endregion
 
 

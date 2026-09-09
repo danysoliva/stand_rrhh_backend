@@ -1,4 +1,3 @@
-﻿
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +34,7 @@ namespace RRHH_WEB_API.Features.GestionesVarias
         private readonly DbSet<QuejaSugerenciaDenuncia> _quejaSugerenciaDenunciaInstance;
         private readonly DbSet<QuejaSugerenciaDenunciaState> _quejaSugerenciaStateInstance;
         private readonly DbSet<QuejaSugerenciaDenunciaType> _quejaSugerenciaTypeInstance;
+        private readonly DbSet<AuditLog> _auditLogInstance;
         private readonly DbSet<PayslipLine> _payslipLineInstance;
         private readonly DbSet<PayslipRun> _payslipRunInstance;
         private readonly DbSet<Contract> _contractInstance;
@@ -59,6 +59,7 @@ namespace RRHH_WEB_API.Features.GestionesVarias
             _quejaSugerenciaDenunciaInstance = _acs_DBContext.QuejaSugerenciaDenuncia;
             _quejaSugerenciaStateInstance = _acs_DBContext.QuejaSugerenciaDenunciaState;
             _quejaSugerenciaTypeInstance = _acs_DBContext.QuejaSugerenciaDenunciaType;
+            _auditLogInstance = _acs_DBContext.AuditLog;
             _contractInstance = rrhh_DBContext.Contract;
             _payslipRunInstance = rrhh_DBContext.PayslipRun;
             _payslipLineInstance = rrhh_DBContext.PayslipLine;
@@ -261,7 +262,7 @@ namespace RRHH_WEB_API.Features.GestionesVarias
                                         .OrderByDescending(x => x.Id)
                                         .FirstOrDefault();
 
-            return (payslipRun.IsNotNull() && payslipRun.CurrencId == 2) ? payslipRun.Rate : 1;
+            return (payslipRun.IsNotNull() && payslipRun.CurrencyId == 2) ? payslipRun.Rate : 1;
         }
 
         public Response<List<DeduccionDto>> EliminarDeduccion(int deduccionId)
@@ -476,32 +477,41 @@ namespace RRHH_WEB_API.Features.GestionesVarias
 
             try
             {
-                var empleados = _employeeInstance.AsQueryable().AsNoTracking().Where(r => r.Active == true).ToList();
+                // Evitar duplicar filas por adjunto: no proyectar colecciones en un solo Select (EF hace JOIN y repite el postulante).
+                var postulanteEntities = _plazaVacantePostulanteInstance.AsQueryable()
+                    .AsNoTracking()
+                    .Where(t => t.PlazaVacanteId == plazaId && t.Enable)
+                    .Include(p => p.Adjuntos)
+                    .AsSplitQuery()
+                    .ToList();
 
-                var postulantes = _plazaVacantePostulanteInstance.AsQueryable().AsNoTracking().Where(t => t.PlazaVacanteId == plazaId && t.Enable == true)
-                    .Select(r => new PostulantesAdminDto
+                var nombresEmpleado = _employeeInstance.AsQueryable()
+                    .AsNoTracking()
+                    .Where(e => e.Active == true)
+                    .ToDictionary(e => e.Id, e => e.Name);
+
+                var postulantesFinal = postulanteEntities.Select(r =>
+                {
+                    nombresEmpleado.TryGetValue(r.EmpleadoId, out var nombreRef);
+                    nombreRef ??= string.Empty;
+
+                    return new PostulantesAdminDto
                     {
-                        Id=r.Id,
+                        Id = r.Id,
                         Nombre = r.NombrePostulante,
                         Correo = r.Correo,
                         Telefono = r.Telefono,
-                        Adjuntos = r.Adjuntos.Select(l=> new PostulantesAdminDto.AdjuntosPostulante { 
-                                                URL = l.Host+l.Path,
-                                                FileNameReference = l.ReferenceFileName
-                                                }).ToList(),
-                        //RecomendadoOInterno = r.EsRecomendado== false ? "Postulante Interno":"Es recomendado por: "+ _employeeInstance.AsQueryable().AsNoTracking().FirstOrDefault(g=> g.Id==r.EmpleadoId).Name
-                    }).ToList();
-
-                var postulantesFinal = postulantes.Select(r => new PostulantesAdminDto
-                {
-                    Id = r.Id,
-                    Nombre = r.Nombre,
-                    Correo = r.Correo,
-                    Telefono = r.Telefono,
-                    Adjuntos = r.Adjuntos,
-                    RecomendadoOInterno = postulantes.FirstOrDefault(g => g.Id == r.Id).RecomendadoOInterno == null ? "Postulante Interno" : "Es recomendado por: " + empleados.FirstOrDefault(g => g.Id == postulantes.FirstOrDefault(f => f.Id == r.Id).Id).Name
+                        Adjuntos = (r.Adjuntos ?? new List<PlazaVacanteAdjunto>())
+                            .Select(l => new PostulantesAdminDto.AdjuntosPostulante
+                            {
+                                URL = l.Host + l.Path,
+                                FileNameReference = l.ReferenceFileName
+                            }).ToList(),
+                        RecomendadoOInterno = r.EsRecomendado
+                            ? "Postulante Interno"
+                            : "Es recomendado por: " + nombreRef
+                    };
                 }).ToList();
-
 
                 return Response <List<PostulantesAdminDto>>.Success(postulantesFinal);
             }
@@ -553,6 +563,29 @@ namespace RRHH_WEB_API.Features.GestionesVarias
 
 
         #region Consultas Quejas y Sugerencias
+
+        /// <summary>
+        /// Hora civil de Centroamérica (Honduras, UTC-6). Si el API corre en un servidor en UTC,
+        /// <see cref="DateTime.Now"/> guardaba la hora UTC y en BD parecía ~6 h adelantada respecto al usuario local.
+        /// </summary>
+        private static DateTime FechaHoraLocalCentroamerica()
+        {
+            foreach (var zoneId in new[] { "Central America Standard Time", "America/Tegucigalpa" })
+            {
+                try
+                {
+                    var tz = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+                    return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+                }
+                catch (TimeZoneNotFoundException)
+                {
+                    // probar siguiente id (Windows vs Linux / IANA)
+                }
+            }
+
+            return DateTime.Now;
+        }
+
         public Response<bool> GuardarQuejaSugerenciaDenuncia(QuejaSugerenciaDenunciaDto quejaSugerenciaDto)
         {
 
@@ -563,11 +596,14 @@ namespace RRHH_WEB_API.Features.GestionesVarias
 
                 quejaSugerenciaDenuncia.Descripcion = quejaSugerenciaDto.Descripcion;
                 quejaSugerenciaDenuncia.StateId = 1;
-                quejaSugerenciaDenuncia.CreateDate = Convert.ToDateTime ( DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss"));
+                quejaSugerenciaDenuncia.CreateDate = FechaHoraLocalCentroamerica();
                 quejaSugerenciaDenuncia.LastModification = quejaSugerenciaDenuncia.CreateDate;
                 quejaSugerenciaDenuncia.TypeId = quejaSugerenciaDto.TypeId;
 
                 _quejaSugerenciaDenunciaInstance.Add(quejaSugerenciaDenuncia);
+                _acs_DBContext.SaveChanges();
+
+                AgregarLogQuejaSugerenciaDenuncia(quejaSugerenciaDenuncia.Id, "CREADA", null, quejaSugerenciaDenuncia.StateId, null, null);
                 _acs_DBContext.SaveChanges();
 
                 //Enviar correo de notificación de nueva queja/sugerencia/denuncia
@@ -658,7 +694,7 @@ namespace RRHH_WEB_API.Features.GestionesVarias
                         //LastModification = f.LastModification.HasValue?f.LastModification.Value:date
                         LastModification = f.LastModification
 
-                    }).OrderBy(r => r.StateId == 1).ToList();
+                    }).OrderByDescending(r => r.CreateDate).ToList();
 
                 return Response<List<QuejaSugerenciaDenunciaAdminDto>>.Success(quejasSugerenciasDenuncias);
             }
@@ -670,14 +706,19 @@ namespace RRHH_WEB_API.Features.GestionesVarias
         }
 
 
-        public Response<bool> CambiarEstadoQuejaSugerenciaDenuncia(int id)
+        public Response<bool> CambiarEstadoQuejaSugerenciaDenuncia(int id, int usuarioEmpleadoId)
         {
             try
             {
 
                 var dato = _quejaSugerenciaDenunciaInstance.FirstOrDefault(r => r.Id == id);
+                int estadoAnteriorId = dato.StateId;
 
                 dato.StateId = 2;
+                dato.LastModification = FechaHoraLocalCentroamerica();
+
+                /** Acción distinta de ESTADO_CAMBIADO_AUTO: el clic «Leído» lo hace un usuario; «automático» en UI confundía. */
+                AgregarLogQuejaSugerenciaDenuncia(dato.Id, "MARCA_COMO_LEIDO", estadoAnteriorId, dato.StateId, usuarioEmpleadoId, null);
 
                 _quejaSugerenciaDenunciaInstance.Update(dato);
                 _acs_DBContext.SaveChanges();
@@ -691,7 +732,7 @@ namespace RRHH_WEB_API.Features.GestionesVarias
             }
         }
 
-        public Response<bool> CambiarEstadoQuejaSugerenciaDenunciaManual(int idQuejaSugerenciaDenuncia,int estadoId)
+        public Response<bool> CambiarEstadoQuejaSugerenciaDenunciaManual(int idQuejaSugerenciaDenuncia, int estadoId, int usuarioEmpleadoId)
         {
             try
             {
@@ -700,9 +741,12 @@ namespace RRHH_WEB_API.Features.GestionesVarias
 
                 if (dato != null)
                 {
+                    int estadoAnteriorId = dato.StateId;
 
                     dato.StateId = estadoId;
-                    dato.LastModification = DateTime.Now;
+                    dato.LastModification = FechaHoraLocalCentroamerica();
+
+                    AgregarLogQuejaSugerenciaDenuncia(dato.Id, "ESTADO_CAMBIADO_MANUAL", estadoAnteriorId, estadoId, usuarioEmpleadoId, null);
 
                     _quejaSugerenciaDenunciaInstance.Update(dato);
                     _acs_DBContext.SaveChanges();
@@ -717,6 +761,87 @@ namespace RRHH_WEB_API.Features.GestionesVarias
                 return Response<bool>.Validation(ex.Message);
 
             }
+        }
+
+        public Response<List<QuejaSugerenciaDenunciaLogDto>> ObtenerQuejasSugerenciasDenunciasLogPorRegistro(int quejaSugerenciaDenunciaId)
+        {
+            try
+            {
+                var existe = _quejaSugerenciaDenunciaInstance.AsQueryable().AsNoTracking().Any(r => r.Id == quejaSugerenciaDenunciaId);
+                if (!existe)
+                    return Response<List<QuejaSugerenciaDenunciaLogDto>>.Validation("Registro de queja/sugerencia/denuncia no encontrado.");
+
+                var items = _auditLogInstance.AsQueryable().AsNoTracking()
+                    .Where(r => r.TipoEntidad == AuditLogTipoEntidad.QuejaSugerenciaDenuncia && r.IdEntidad == quejaSugerenciaDenunciaId)
+                    .OrderBy(r => r.FechaHora)
+                    .Select(r => new QuejaSugerenciaDenunciaLogDto
+                    {
+                        Id = r.Id,
+                        QuejaSugerenciaDenunciaId = r.IdEntidad,
+                        FechaHora = r.FechaHora,
+                        Accion = r.Accion,
+                        EstadoAnteriorId = r.EstadoAnteriorId,
+                        EstadoNuevoId = r.EstadoNuevoId,
+                        UsuarioId = r.IdUser,
+                        Detalle = r.Detalle
+                    }).ToList();
+
+                var idsUsuarios = items.Where(i => i.UsuarioId.HasValue).Select(i => i.UsuarioId.Value).Distinct().ToList();
+                if (idsUsuarios.Count > 0)
+                {
+                    var nombresPorEmpleadoId = _employeeInstance.AsQueryable().AsNoTracking()
+                        .Where(e => idsUsuarios.Contains(e.Id))
+                        .ToDictionary(e => e.Id, e => e.Name ?? string.Empty);
+                    foreach (var fila in items)
+                    {
+                        if (fila.UsuarioId.HasValue && nombresPorEmpleadoId.TryGetValue(fila.UsuarioId.Value, out var nombre))
+                            fila.UsuarioNombre = nombre;
+                    }
+                }
+
+                return Response<List<QuejaSugerenciaDenunciaLogDto>>.Success(items);
+            }
+            catch (Exception ex)
+            {
+                return Response<List<QuejaSugerenciaDenunciaLogDto>>.Validation(ex.Message);
+            }
+        }
+
+        public Response<bool> RegistrarQuejaSugerenciaDenunciaLog(QuejaSugerenciaDenunciaLogCreateDto dto)
+        {
+            try
+            {
+                if (dto == null || string.IsNullOrWhiteSpace(dto.Accion))
+                    return Response<bool>.Validation("La acción es requerida.");
+
+                var existe = _quejaSugerenciaDenunciaInstance.AsQueryable().AsNoTracking().Any(r => r.Id == dto.QuejaSugerenciaDenunciaId);
+                if (!existe)
+                    return Response<bool>.Validation("Registro de queja/sugerencia/denuncia no encontrado.");
+
+                AgregarLogQuejaSugerenciaDenuncia(dto.QuejaSugerenciaDenunciaId, dto.Accion.Trim(), dto.EstadoAnteriorId, dto.EstadoNuevoId, dto.UsuarioId, dto.Detalle);
+                _acs_DBContext.SaveChanges();
+
+                return Response<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return Response<bool>.Validation(ex.Message);
+            }
+        }
+
+        private void AgregarLogQuejaSugerenciaDenuncia(long quejaSugerenciaDenunciaId, string accion, int? estadoAnteriorId, int? estadoNuevoId, int? usuarioId, string detalle)
+        {
+            _auditLogInstance.Add(new AuditLog
+            {
+                TipoEntidad = AuditLogTipoEntidad.QuejaSugerenciaDenuncia,
+                IdEntidad = quejaSugerenciaDenunciaId,
+                FechaHora = FechaHoraLocalCentroamerica(),
+                Accion = accion,
+                EstadoAnteriorId = estadoAnteriorId,
+                EstadoNuevoId = estadoNuevoId,
+                IdUser = usuarioId,
+                Detalle = detalle
+            });
         }
 
         #endregion

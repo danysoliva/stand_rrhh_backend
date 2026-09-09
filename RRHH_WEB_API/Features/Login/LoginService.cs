@@ -57,15 +57,11 @@ namespace RRHH_WEB_API.Features.Login
                     .Where(x => x.BarCode == credencial.Barcode && x.Active==true)
                     .FirstOrDefault();
 
-                //var delegation = _userDelagationInstance
-                //    .FirstOrDefault(x => x.EmployeeId == employee.Id);
-
-                //// Busca la delegación
-                //var delegation = _userDelagationInstance
-                //    .Where(x => x.EmployeeId == employee.Id);
-
-
-
+                if (employee==null)
+                {
+                    return Response<LoginDto>.Validation("Usuario o contraseña incorrecta");
+                }
+                 
                     employee.UserDelegation = _userDelagationInstance.FirstOrDefault(x => x.EmployeeId == employee.Id);
 
 

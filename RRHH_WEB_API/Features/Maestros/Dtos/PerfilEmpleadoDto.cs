@@ -5,6 +5,7 @@
         public int Id { get; set; }
         public string Name { get; set; }
         public string Gender { get; set; }
+        public string BarCode { get; set; }
         public string Birthday { get; set; }
         public string Identificacion { get; set; }
         public string MobilePhone { get; set; }

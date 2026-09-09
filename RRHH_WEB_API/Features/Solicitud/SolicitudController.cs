@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RRHH_WEB_API._Common;
 using RRHH_WEB_API.Features.Solicitud.Dtos;
@@ -68,12 +68,12 @@ namespace RRHH_WEB_API.Features.Solicitud
 
         [Authorize]
         [HttpGet("obtenerSolicitudesDeConstanciasPorEstadoIdParaRRHH")]
-        public IActionResult ObtenerSolicitudesDeConstanciasPorEstadoId([FromQuery] int estadoId)
+        public IActionResult ObtenerSolicitudesDeConstanciasPorEstadoId([FromQuery] int estadoId, [FromQuery] bool incluirDenegadas = false)
         {
             IActionResult claimsResponse = this.GetClaim("EmpleadoId", out int empleadoId);
             if (empleadoId == 0) return claimsResponse;
 
-            var response = _solicitudService.ObtenerSolicitudesDeConstanciasPorEstadoId(empleadoId, estadoId);
+            var response = _solicitudService.ObtenerSolicitudesDeConstanciasPorEstadoId(empleadoId, estadoId, incluirDenegadas);
             return this.ActionResultFrom(response);
         }
 
@@ -96,6 +96,17 @@ namespace RRHH_WEB_API.Features.Solicitud
             if (empleadoId == 0) return claimsResponse;
 
             var response = _solicitudService.ObtenerConstanciaParaImpresion(empleadoId, solicitudConstanciaId);
+            return this.ActionResultFrom(response);
+        }
+
+        [Authorize]
+        [HttpGet("obtenerHistorialSolicitudConstancia")]
+        public IActionResult ObtenerHistorialSolicitudConstancia([FromQuery] int solicitudConstanciaId)
+        {
+            IActionResult claimsResponse = this.GetClaim("EmpleadoId", out int empleadoId);
+            if (empleadoId == 0) return claimsResponse;
+
+            var response = _solicitudService.ObtenerHistorialSolicitudConstancia(empleadoId, solicitudConstanciaId);
             return this.ActionResultFrom(response);
         }
         #endregion
@@ -195,12 +206,12 @@ namespace RRHH_WEB_API.Features.Solicitud
 
         [Authorize]
         [HttpGet("obtenerSolicitudesDeVacacionPorEstadoIdParaRRHH")]
-        public IActionResult ObtenerSolicitudesDeVacacionPorEstadoId([FromQuery] int estadoId)
+        public IActionResult ObtenerSolicitudesDeVacacionPorEstadoId([FromQuery] int estadoId, [FromQuery] bool incluirRechazadas = false)
         {
             IActionResult claimsResponse = this.GetClaim("EmpleadoId", out int empleadoId);
             if (empleadoId == 0) return claimsResponse;
 
-            var response = _solicitudService.ObtenerSolicitudesDeVacacionPorEstadoId(empleadoId, estadoId);
+            var response = _solicitudService.ObtenerSolicitudesDeVacacionPorEstadoId(empleadoId, estadoId, incluirRechazadas);
             return this.ActionResultFrom(response);
         }
 
@@ -223,6 +234,17 @@ namespace RRHH_WEB_API.Features.Solicitud
             if (empleadoId == 0) return claimsResponse;
 
             var response = _solicitudService.ObtenerVacacionParaImpresion(empleadoId, solicitudVacacionId);
+            return this.ActionResultFrom(response);
+        }
+
+        [Authorize]
+        [HttpGet("obtenerHistorialSolicitudVacacion")]
+        public IActionResult ObtenerHistorialSolicitudVacacion([FromQuery] int solicitudVacacionId)
+        {
+            IActionResult claimsResponse = this.GetClaim("EmpleadoId", out int empleadoId);
+            if (empleadoId == 0) return claimsResponse;
+
+            var response = _solicitudService.ObtenerHistorialSolicitudVacacion(empleadoId, solicitudVacacionId);
             return this.ActionResultFrom(response);
         }
 

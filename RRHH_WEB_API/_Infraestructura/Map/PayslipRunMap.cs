@@ -29,7 +29,7 @@ namespace RRHH_WEB_API._Infraestructura.Map
             builder.Property(x => x.PayRollTypeId).HasColumnName("payroll_type_id").HasColumnType("int");
             builder.Property(x => x.TotalInTransference).HasColumnName("total_in_transference").HasColumnType("decimal");
             builder.Property(x => x.Rate).HasColumnName("rate").HasColumnType("numeric");
-            builder.Property(x => x.CurrencId).HasColumnName("currency_id").HasColumnType("int");
+            builder.Property(x => x.CurrencyId).HasColumnName("currency_id").HasColumnType("int");
             builder.Property(x => x.PayslipNumber).HasColumnName("payslip_number").HasColumnType("varchar");
             builder.Property(x => x.Observation).HasColumnName("observation").HasColumnType("varchar");
 

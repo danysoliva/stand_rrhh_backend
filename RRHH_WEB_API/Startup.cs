@@ -1,26 +1,29 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using RRHH_WEB_API._Infraestructura;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.OpenApi.Models;
-using RRHH_WEB_API.Features.Maestros;
-using RRHH_WEB_API.Features.Solicitud;
-using RRHH_WEB_API.Features.Login;
-using RRHH_WEB_API.Features.Upload;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using System;
-using System.Text;
-using RRHH_WEB_API._Entidades;
-using RRHH_WEB_API.Features.GestionesVarias;
-using RRHH_WEB_API.Features.Encuestas;
-using RRHH_WEB_API._Common;
-using RRHH_WEB_API.Features.Email;
-using Nest;
+using Microsoft.OpenApi.Models;
 using Microsoft.Owin.Hosting;
+using Nest;
+using RRHH_WEB_API._Common;
+using RRHH_WEB_API._Entidades;
+using RRHH_WEB_API._Infraestructura;
+using RRHH_WEB_API.Features.Email;
+using RRHH_WEB_API.Features.Encuestas;
+using RRHH_WEB_API.Features.GestionesVarias;
+using RRHH_WEB_API.Features.Login;
+using RRHH_WEB_API.Features.Maestros;
+using RRHH_WEB_API.Features.QuejasDenunciasSugerencias;
+using RRHH_WEB_API.Features.Solicitud;
+using RRHH_WEB_API.Features.Upload;
+using System;
+using System.Data;
+using System.Text;
 
 namespace RRHH_WEB_API
 {
@@ -55,7 +58,12 @@ namespace RRHH_WEB_API
             services.AddTransient<EncuestaService>();
             services.AddTransient<EmailService>();
             services.AddTransient<EmployeePictureService>();
+            services.AddTransient<QuejasDenunciasSugerenciasService>();
             services.AddSingleton<Seguridad>();
+
+            // Program.cs o Startup.cs
+            services.AddScoped<IDbConnection>(sp =>
+             new SqlConnection(Configuration.GetConnectionString("cnxRRHH")));
 
 
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

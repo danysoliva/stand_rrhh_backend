@@ -15,6 +15,7 @@ namespace RRHH_WEB_API._Infraestructura.Map
             builder.Property(x => x.Name).HasColumnName("name_request_item").HasColumnType("varchar");
             builder.Property(x => x.Value).HasColumnName("value_request_item").HasColumnType("numeric");
             builder.Property(x => x.Moneda).HasColumnName("moneda_request_item").HasColumnType("int");
+            builder.Property(x => x.Active).HasColumnName("active").HasColumnType("bit");
 
             builder.HasOne(x => x.RequestConstancia).WithMany(x => x.RequestConstanciaItems).HasForeignKey(x => x.RequestConstanciaId);
             builder.HasOne(x => x.RequestItem).WithMany(x => x.RequestConstanciaItems).HasForeignKey(x => x.RequestItemId);

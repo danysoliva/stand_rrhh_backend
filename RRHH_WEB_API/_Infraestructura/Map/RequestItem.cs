@@ -14,6 +14,7 @@ namespace RRHH_WEB_API._Infraestructura.Map
             builder.Property(x => x.Name).HasColumnName("name").HasColumnType("varchar").HasMaxLength(150);
             builder.Property(x => x.Enable).HasColumnName("enable").HasColumnType("bit");
             builder.Property(x => x.CreatedDate).HasColumnName("created_date").HasColumnType("datetime");
+            builder.Property(x => x.Active).HasColumnName("active").HasColumnType("bit");
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using RRHH_WEB_API._Entidades;
 using RRHH_WEB_API._Entidades.Encuesta;
 using RRHH_WEB_API._Entidades.Encuestas;
@@ -45,9 +45,15 @@ namespace RRHH_WEB_API._Infraestructura
         public DbSet<EncuestaOpcion> EncuestaOpciones { get; set; }
         public DbSet<EncuestaPregunta> EncuestaPreguntas { get; set; }
         public DbSet<EncuestaRespuesta> EncuestaRespuestas { get; set; }
+
         public DbSet<QuejaSugerenciaDenuncia> QuejaSugerenciaDenuncia { get; set; }
         public DbSet<QuejaSugerenciaDenunciaState> QuejaSugerenciaDenunciaState { get; set; }
         public DbSet<QuejaSugerenciaDenunciaType> QuejaSugerenciaDenunciaType { get; set; }
+        public DbSet<QuejaSugerenciaDenunciaAccionCorrectiva> QuejaSugerenciaDenunciaAccionCorrectiva { get; set; }
+        public DbSet<QuejaSugerenciaDenunciaEvidenciaAccion> QuejaSugerenciaDenunciaEvidenciaAccion { get; set; }
+    
+
+        public DbSet<AuditLog> AuditLog { get; set; }
         public DbSet<RequestItem> RequestItem { get; set; }
         public DbSet<RequestConstanciaItem> RequestConstanciaItem { get; set; }
         public DbSet<TipoVacacion> TipoVacaciones { get; set; }
@@ -114,6 +120,7 @@ namespace RRHH_WEB_API._Infraestructura
             new QuejaSugerenciaDenunciaMap(modelBuilder.Entity<QuejaSugerenciaDenuncia>());
             new QuejaSugerenciaDenunciaStateMap(modelBuilder.Entity<QuejaSugerenciaDenunciaState>());
             new QuejaSugerenciaDenunciaTypeMap(modelBuilder.Entity<QuejaSugerenciaDenunciaType>());
+            new AuditLogMap(modelBuilder.Entity<AuditLog>());
             new RequestItemMap(modelBuilder.Entity<RequestItem>());
             new RequestConstanciaItemMap(modelBuilder.Entity<RequestConstanciaItem>());
             new PeriodoVacacionMap(modelBuilder.Entity<PeriodoVacacion>());
@@ -134,6 +141,11 @@ namespace RRHH_WEB_API._Infraestructura
 
             modelBuilder.Entity<SolicitudVacacionEmpleadoDto>().HasNoKey();
             //modelBuilder.Entity<RequestConstancia>().ToTable("request_constancia", "rrhh_web");
+
+
+            modelBuilder.Entity<QuejaSugerenciaDenunciaAccionCorrectiva>().ToTable("qsd_acciones_correctivas", "rrhh_web");
+            modelBuilder.Entity<QuejaSugerenciaDenunciaEvidenciaAccion>().ToTable("qsd_evidencias_acciones", "rrhh_web");
+
 
         }
 

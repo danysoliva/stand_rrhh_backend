@@ -10,5 +10,7 @@ namespace RRHH_WEB_API.Features.Maestros.Dtos
         public int ID { get; set; }
         public string Name { get; set; }
         public DateTime CreateDate { get; set; }
+        public int PayslipId { get; set; }
+        public int PayrollTypeId { get; set; }
     }
 }

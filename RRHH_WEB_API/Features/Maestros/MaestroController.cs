@@ -51,6 +51,19 @@ namespace RRHH_WEB_API.Features.Maestros
             return this.ActionResultFrom(response);
         }
 
+
+        [HttpPost("getVoucherDecimoTercerMes")]
+        //[Authorize]
+        public IActionResult GetVoucherDecimoTercerMes([FromBody] VoucherDecimoTercerMesRequestDto voucherRequest)
+        {
+            //IActionResult userResponse = this.GetClaim("EmpleadoId", out int employeeId);
+            //if (employeeId == 0) return userResponse;
+
+            var response = _maestroService.GetVoucherDecimoTercerMes(voucherRequest);
+            return this.ActionResultFrom(response);
+        }
+
+
         [HttpGet("sendVoucher")]
         [Authorize]
         public IActionResult SendVoucher([FromQuery] int payslipRunId)

@@ -12,5 +12,6 @@ namespace RRHH_WEB_API._Entidades
         public int Moneda { get; set; }
         public string Name { get; set; }
         public decimal Value { get; set; }
+        public bool Active { get; set; }
     }
 }

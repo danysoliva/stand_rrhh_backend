@@ -28,10 +28,10 @@ namespace RRHH_WEB_API.Features.Maestros.Dtos
 
         public class DetalleHoras{
             public string Code { get; set; }
-            public string CodeRelated { get; set; }
-            public string Detalle { get; set; }
+            //public string CodeRelated { get; set; }
+            public string Concepto { get; set; }
             public decimal CantidadHoras { get; set; }
-            public decimal TotalLinea { get; set; }
+            public decimal Valor { get; set; }
             public int Orden { get; set; }
         }
 
