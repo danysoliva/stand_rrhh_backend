@@ -319,48 +319,7 @@ namespace RRHH_WEB_API.Features.Solicitud
         {
             try
             {
-                //List<int> conceptosAExcluir = new List<int> { 1, 2, 3, 14, 17, 18, 20, 22, 383, 9 };
-
-                //var deducciones = from rci in _requestConstanciaItemInstance.AsQueryable().AsNoTracking()
-                //                    .Where(r => r.RequestConstanciaId == solicitudConstanciaId && r.RequestItemId != depreciacionConceptoId)
-                //                  join d in _benefitDeductionInstance.AsQueryable().AsNoTracking()
-                //                    .Where(d => d.Contract.EmployeeId == employeeId && d.Type == "pi" && d.Contract.Active && d.Contract.State != "close" && d.Active == true && !conceptosAExcluir.Contains(d.Id))
-                //                  on rci.RequestItemId equals d.Concept.Id into gd
-                //                  from d_rci in gd.DefaultIfEmpty()
-                //                  select new ConstanciaTrabajoIngresoDeduccionDto
-                //                  {
-                //                      Id = rci.RequestItemId,
-                //                      Nombre = rci.Name,
-                //                      Monto = ((rci.Value == 0) ? d_rci.Value ?? 0 : rci.Value) / tasa
-                //                  };
-
-                //foreach (var deduccion in deducciones)
-                //{
-                //    int deduccionCafeteria = 4;
-
-                //    if (deduccion.Id == deduccionCafeteria)
-                //    {
-                //        decimal? deduccionPorCafeteria = _payslipLineInstance.Where(x => x.EmployeId == employeeId && x.Active && x.Code == "CAF" && x.SalaryRuleId == 50).OrderByDescending(x => x.Id).Take(2).Sum(x => x.Amount);
-                //        deduccion.Monto = deduccionPorCafeteria ?? 0;
-                //    }
-                //}
-
-                //string sql = "EXEC dbo.usp_GetDeductions @employee_id ="+employeeId;
-
-                //var deductions = rrhh_Web_DBContext.Deductions
-                //.FromSqlRaw("EXEC dbo.usp_GetDeductions @employee_id = {0}", employeeId)
-                //.AsNoTracking()
-                //.ToList()
-                //.Select(x => new ConstanciaTrabajoIngresoDeduccionDto
-                //{
-                //    Id = x.Id,
-                //    Nombre = x.Nombre,
-                //    Monto = x.Monto,
-                //    type_ = 2,
-                //
-                //   type_name = "Deducción"
-                //});
-
+                 
                 var conceptos_seleccionados = _requestConstanciaItemInstance.AsQueryable().AsNoTracking()
                     .Where(r => r.RequestConstanciaId == solicitudConstanciaId && r.RequestItemId != depreciacionConceptoId && r.Active==true)
                     .Select(r => r.RequestItemId).ToList();
@@ -821,8 +780,11 @@ namespace RRHH_WEB_API.Features.Solicitud
                 }
                 else
                 {
-                    simboloMoneda = "N/D";
+                    simboloMoneda = "N/D";  
                 }
+
+                var contrato = _contractInstance.Where(d => d.EmployeeId == empleado.Id && d.Active==true && d.Estado==2)?.FirstOrDefault();
+
 
                 ConstanciaTrabajoDto constanciaTrabajo = _employeeInstance.AsQueryable().AsNoTracking()
                         .Where(y => y.Id == empleadoIdConstancia)
@@ -834,7 +796,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                             IdentificationId = x.IdentificationId,
                             Department = x.Department.Name,
                             Job = x.Job.Name,
-                            FechaIngreso = x.Contract.DateStart ?? DateTime.Now,
+                            FechaIngreso = contrato.DateStart ?? DateTime.Now,
                             Ingresos = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
                             Deducciones = new List<ConstanciaTrabajoIngresoDeduccionDto>(),
                         }).FirstOrDefault();

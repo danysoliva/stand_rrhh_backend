@@ -23,6 +23,7 @@ namespace RRHH_WEB_API._Infraestructura.Map
             builder.Property(x => x.ResourceCalendarId).HasColumnName("recursos_calendario_id").HasColumnType("int");
             builder.Property(x => x.Wage).HasColumnName("salario").HasColumnType("decimal");
             builder.Property(x => x.State).HasColumnName("state").HasColumnType("varchar");
+            builder.Property(x => x.Estado).HasColumnName("estado").HasColumnType("int");
         }
     }
 }

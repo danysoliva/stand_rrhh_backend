@@ -12,6 +12,7 @@ namespace RRHH_WEB_API._Entidades
         public Employee Employee { get; set; }
         public int? DepartmentId { get; set; }
         public int? TypeId { get; set; }
+        public int? Estado { get; set; }
         public int? JobId { get; set; }
         public DateTime? DateStart { get; set; }
         public DateTime? DateEnd { get; set; }
