@@ -169,11 +169,7 @@ namespace RRHH_WEB_API.Features.Solicitud
             valor = (feriadoCompleto) ? 1 : (decimal)0.5;
 
             bool esDiaFeriado = feriadosDelAnioActual.Any(x => x.FechaInicio.Date == fecha.Date && x.CantidadDias == 1);
-            //if (feriadoCompleto)
-            //    esDiaFeriado = feriadosDelAnioActual.Any(x => x.FechaInicio.Date == fecha.Date && x.CantidadDias == 1);
-            //else
-            //    esDiaFeriado = feriadosDelAnioActual.Any(x => x.FechaInicio.Date == fecha.Date);
-
+          
             DateTime fechaReingreso = fecha;
             if (esDiaFeriado || fecha.DayOfWeek == DayOfWeek.Sunday)
             {
@@ -256,13 +252,7 @@ namespace RRHH_WEB_API.Features.Solicitud
             try
             {
                 List<int> conceptosAIncluir = new List<int> { 1, 2 };
-
-
-
-                //decimal? otrosIngresos = _benefitDeductionInstance.AsQueryable().AsNoTracking()
-                //                        .Where(d => conceptosAIncluir.Contains(d.ConceptId ?? 0) && d.Contract.EmployeeId == employeeId && d.Type == "pi" && d.Contract.Active && d.Contract.State != "close" && d.Active == true)
-                //                        .Sum(f => (decimal?)f.Value);
-
+          
                 decimal? otrosIngresos = _benefitDeductionInstance
                 .AsQueryable()
                 .AsNoTracking()
@@ -275,7 +265,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                 .Sum(f => (decimal?)f.Value);
 
 
-                List<int> cantidadHoras = new List<int> { 81, 64, 65, 63 };
+                //List<int> cantidadHoras = new List<int> { 81, 64, 65, 63 };
                 List<int> TotalLineas = new List<int> { 82, 68, 69, 70, 86, 71 };
 
 
@@ -366,6 +356,43 @@ namespace RRHH_WEB_API.Features.Solicitud
             {
                 return Response<List<ConceptoDto>>.Excepcion(ex.Message);
             };
+        }
+
+        public Response<List<ConceptoDto>> ObtenerDeduccionesEmpleado(int empleadoIdLogueado, int employeeId)
+        {
+            try
+            {
+                var usuarioLogueado = _employeeInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(x => x.Id == empleadoIdLogueado);
+                if (usuarioLogueado == null)
+                    return Response<List<ConceptoDto>>.Validation("Usuario no encontrado.");
+
+                var delegacion = _userDelegationInstance.AsQueryable().AsNoTracking()
+                    .FirstOrDefault(f => f.EmployeeId == empleadoIdLogueado);
+                if (delegacion != null)
+                    usuarioLogueado.UserDelegation = delegacion;
+
+                if (!usuarioLogueado.EsEmpleadoRRHHAdministrador() && !usuarioLogueado.EsEmpleadoAdministrador())
+                    return Response<List<ConceptoDto>>.Validation("No tiene permiso para realizar esta acción");
+
+                var deducciones = rrhh_Web_DBContext.DeduccionForConstancia
+                    .FromSqlRaw("EXEC dbo.usp_GetDeductions @employee_id = {0}", employeeId)
+                    .ToList()
+                    .Select(x => new ConceptoDto
+                    {
+                        Id = x.Id,
+                        Text = x.Nombre,
+                        Valor = x.Monto,
+                        Moneda = 0
+                    })
+                    .ToList();
+
+                return Response<List<ConceptoDto>>.Success(deducciones);
+            }
+            catch (Exception ex)
+            {
+                return Response<List<ConceptoDto>>.Excepcion(ex.Message);
+            }
         }
         /// <summary>
         /// Solicitudes del empleado (pantalla «Mis solicitudes»). Incluye todos los estados activos
@@ -553,7 +580,6 @@ namespace RRHH_WEB_API.Features.Solicitud
             try
             {
                 Employee empleado = _employeeInstance.AsQueryable().AsNoTracking()
-                                        //.Include(x => x.UserDelegation)
                                         .FirstOrDefault(x => x.Id == empleadoId);
 
                 var empleados = _employeeInstance.AsNoTracking().AsEnumerable();
@@ -1430,35 +1456,6 @@ namespace RRHH_WEB_API.Features.Solicitud
                 }).OrderByDescending(x => x.CreatedDate)
                 .ToList();
 
-                //IEnumerable<SolicitudVacacionDto> solicitudes = _requestVacacionInstance.AsQueryable().AsNoTracking()
-                //                                                    .Where(x => x.Enable == true
-                //                                                            && x.SincronizadoEnOdoo == false
-                //                                                            && x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorJefeInmediato
-                //                                                            && x.RequestStateId != (int)EstadoSolicitudEnum.RechazadoPorRRHH)
-                //                                                    .Select(x => new SolicitudVacacionDto
-                //                                                    {
-                //                                                        Id = x.Id,
-                //                                                        EmployeeId = x.EmployeeId,
-                //                                                        Employee = empleado.Name,
-                //                                                        RequestStateId = x.RequestStateId,
-                //                                                        RequestState = x.RequestState.Name,
-                //                                                        FechaInicio = x.FechaInicio,
-                //                                                        FechaFin = x.FechaFin,
-                //                                                        FechaReintegro = x.FechaReintegro,
-                //                                                        CantidadDiasVacacion = x.CantidadDiasVacacion,
-                //                                                        CreatedDate = x.CreatedDate,
-                //                                                        Observaciones = x.Observaciones,
-                //                                                        CubreVacaciones = x.CubreVacaciones,
-                //                                                        Comment = x.Comment,
-                //                                                        //JefeInmediato = (x.Employee.Parent != null) ? x.Employee.Parent.Name : "", //Codigo Antiguo
-                //                                                        JefeInmediato = (empleado.Parent != null) ? empleado.Parent.Name : "",//Codigo Nuevo
-                //                                                        //MailJefeInmediato = (x.Employee.Parent != null) ? x.Employee.Parent.WorkEmail : "", //Codigo Antiguo
-                //                                                        MailJefeInmediato = (empleado.Parent != null) ? empleado.Parent.WorkEmail : "", //Codigo Nuevo
-                //                                                        EsVistaRRHHAdministrador = esVistaRRHHAdministrador,
-                //                                                        EsVistaJefatura = empleadosACargo.Contains(x.EmployeeId),
-                //                                                        EsVistaAdministrador = esAdministrador
-                //                                                    });
-
                 bool consultarSolicitudesFiltradasPorEstado = estadoId != 0;
 
                  
@@ -1739,26 +1736,7 @@ namespace RRHH_WEB_API.Features.Solicitud
 
                 var solicitud = _acs_DBContext.SolicitudVacacionEmpleado
                 .FromSqlRaw(sql2).ToList().FirstOrDefault();
-                //.Select(x => new solicitudvac
-                //{
-                //    Id = x.SolicitudId,
-                //     EmployeeId = x.EmpoyeeId,
-                //        Employee = x.EmpoyeeName
-                //}).ToList();
-
-
-                //var employee_id = _requestVacacionInstance
-                //                .AsQueryable()
-                //                .AsNoTracking().ToList();
-                //                //.FirstOrDefault(x => x.Id == solicitudVacacionId).EmployeeId;
-                //                 //Select(x => x.Employee).FirstOrDefault();
-
-                //var vacaciones = _requestVacacionInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.Id == solicitudVacacionId);
-
-                //var empleado = _employeeInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.Id == vacaciones.EmployeeId);
-
-                //var job = _JobInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.Id == empleado.JobId);
-                //var departamento = _departmentInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.Id == empleado.DepartmentId);
+                
 
                 var contrato = _contractInstance.AsQueryable().AsNoTracking().FirstOrDefault(x => x.EmployeeId == solicitud.EmployeeId);
 

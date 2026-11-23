@@ -34,6 +34,17 @@ namespace RRHH_WEB_API.Features.Solicitud
         }
 
         [Authorize]
+        [HttpGet("obtenerDeduccionesEmpleado")]
+        public IActionResult ObtenerDeduccionesEmpleado([FromQuery] int employeeId)
+        {
+            IActionResult claimsResponse = this.GetClaim("EmpleadoId", out int empleadoId);
+            if (empleadoId == 0) return claimsResponse;
+
+            var response = _solicitudService.ObtenerDeduccionesEmpleado(empleadoId, employeeId);
+            return this.ActionResultFrom(response);
+        }
+
+        [Authorize]
         [HttpGet("obtenerSolicitudesDeConstanciasPorEmpleadoId")]
         public IActionResult ObtenerSolicitudesDeConstanciasPorEmpleadoId()
         {
