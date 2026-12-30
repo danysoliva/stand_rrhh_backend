@@ -548,28 +548,6 @@ namespace RRHH_WEB_API.Features.Maestros
 
                 var culture = new System.Globalization.CultureInfo("es-ES");
 
-                //var detalleHoras = _horaEmpleadoTrabajadasInstance.AsQueryable().Include(f=>f.Employee)
-                //                    .AsNoTracking().Where(h => h.EmployeeId == horasEmpleado.EmployeeId
-                //                    && h.FechaI >= Convert.ToDateTime(horasEmpleado.FechaInicio)
-                //                    && h.FechaI <= Convert.ToDateTime(horasEmpleado.FechaFin)
-                //                    && h.Enable == true
-                //                    )
-                //     .Select(r => new HoraEmpleadoDto
-                //     {
-                //         Serial = r.Id.ToString(),
-                //         Code = _employeeInstance.AsQueryable().AsNoTracking().FirstOrDefault(r=> r.Id==horasEmpleado.EmployeeId).BarCode,
-                //         EmpleadoId=(int)r.EmployeeId,
-                //         EmployeeName = _employeeInstance.AsQueryable().AsNoTracking().FirstOrDefault(r => r.Id == horasEmpleado.EmployeeId).Name,
-                //         NormalHour=r.Cantidad,
-                //         ExtraHours = r.CantidadDe,
-                //         FechaI = (DateTime)r.FechaI,
-                //         FechaF = (DateTime)r.FechaF.GetValueOrDefault(),
-                //         Fecha = culture.DateTimeFormat.GetDayName(r.Fecha.DayOfWeek) + ", " + r.Fecha.ToString("dd/MM/yyyy"),
-                //         Departamento = r.Employee.HoraEmpleadoDepartamento.Name,
-                //         Semana = (int)r.Week
-                //     }).ToList();
-
-
                var activoParam = new SqlParameter("@employee_id", horasEmpleado.EmployeeId);
                var fechaIParam = new SqlParameter("@fechaI", horasEmpleado.FechaInicio);
                var fechaFParam = new SqlParameter("@fechaF", horasEmpleado.FechaFin);

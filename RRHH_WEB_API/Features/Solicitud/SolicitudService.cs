@@ -379,7 +379,7 @@ namespace RRHH_WEB_API.Features.Solicitud
                     .FromSqlRaw("EXEC dbo.usp_GetDeductions @employee_id = {0}", employeeId)
                     .ToList()
                     .Select(x => new ConceptoDto
-                    {
+                    {   
                         Id = x.Id,
                         Text = x.Nombre,
                         Valor = x.Monto,
